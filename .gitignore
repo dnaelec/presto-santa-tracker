@@ -1,0 +1,7 @@
+# Your Wi-Fi password lives here: never commit it
+secrets.py
+presto/secrets.py
+
+__pycache__/
+*.pyc
+.DS_Store
