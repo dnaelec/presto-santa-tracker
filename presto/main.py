@@ -25,6 +25,8 @@ import time
 import math
 import random
 import machine
+import json
+import socket
 from presto import Presto
 
 # =====================================================================
@@ -105,6 +107,12 @@ CALM_PAINTED = False       # painted picture in the night-time peek (slow)
 DITHER = False             # smoother JPEGs, slower decoding
 SHOW_FPS = False           # show frames per second under the title bar
 
+# ---- Room lights (optional Pimoroni Plasma 2350 W, see plasma/main.py) ----
+ROOM_LIGHTS = True         # LIGHTS button to control the room lights
+ROOM_LIGHTS_IP = ""        # blank = find them automatically, or e.g. "192.168.1.50"
+ROOM_LIGHTS_BEDTIME = True # room lights go to night light at NIGHT_START and
+                           # switch off at NIGHT_LIGHT_UNTIL
+
 # ---- Sound ----
 PIEZO_DUTY = 32768         # speaker volume, 0 (silent) to 32768 (loudest)
 # =====================================================================
@@ -121,8 +129,10 @@ def u(n):
 
 # ---------- Wi-Fi + time ----------
 synced = False
+net_ok = False
 try:
     presto.connect()
+    net_ok = True
     import ntptime
     ntptime.settime()
     synced = True
@@ -233,18 +243,26 @@ def draw_header(title):
     rrect(W // 2 - w // 2, u(2), w, hb - u(4), u(6), NAVY)
     ctext(title, W // 2, u(6), sc, WHITE)
 
-def draw_button(x, y, w, h, label, col):
+def draw_button(x, y, w, h, label, col, sc=None):
     rrect(x, y + S * 2, w, h, u(6), SHADOW)
     rrect(x, y, w, h, u(6), col)
-    sc = fit(label, w - u(8), 3)
+    if sc is None:
+        sc = fit(label, w - u(8), 3)
     ctext(label, x + w // 2, y + (h - th(sc)) // 2 + 1, sc, WHITE)
 
 def draw_buttons(demo, page):
     y = u(214)
     bw = u(108)
-    if DEMO_BUTTON:
+    if DEMO_BUTTON and ROOM_LIGHTS:
+        draw_button(u(8), y, u(70), u(20), "DEMO ON" if demo else "DEMO", ORANGE if demo else RED)
+        draw_button(u(84), y, u(72), u(20), "MAP" if page == 1 else "N. POLE", BLUE)
+        draw_button(u(162), y, u(70), u(20), "LIGHTS", PURPLE)
+    elif DEMO_BUTTON:
         draw_button(u(8), y, bw, u(20), "DEMO ON" if demo else "DEMO", ORANGE if demo else RED)
         draw_button(W - u(8) - bw, y, bw, u(20), "MAP" if page == 1 else "N. POLE", BLUE)
+    elif ROOM_LIGHTS:
+        draw_button(u(8), y, u(164), u(20), "WORLD MAP" if page == 1 else "NORTH POLE", BLUE)
+        draw_button(u(178), y, u(54), u(20), "LIGHTS", PURPLE)
     else:   # no demo button: one wide button across the screen
         draw_button(u(8), y, W - u(16), u(20), "WORLD MAP" if page == 1 else "NORTH POLE", BLUE)
 
@@ -1357,6 +1375,153 @@ def set_leds(level, tick, mode, flash=False):
     except Exception:
         pass
 
+# ---------- Room lights: talks to the Plasma 2350 W over Wi-Fi ----------
+LIGHT_EFFECTS = (("twinkle", "TWINKLE"), ("rainbow", "RAINBOW"),
+                 ("christmas", "CHRISTMAS"), ("candy", "CANDY CANE"),
+                 ("snow", "SNOWFALL"), ("fire", "COSY FIRE"),
+                 ("santa", "MAGIC"), ("nightlight", "NIGHT LIGHT"))
+LIGHT_SWATCHES = ((232, 52, 60), (255, 140, 30), (255, 200, 50), (52, 190, 98),
+                  (60, 150, 255), (140, 80, 220), (255, 120, 180), (255, 190, 120))
+SWATCH_PENS = [pen(*c) for c in LIGHT_SWATCHES]
+LIGHTS_BG = pen(22, 28, 74)
+lights_addr = None        # (address, port) of the Plasma once we know it
+lights_state = None       # what the Plasma last told us it's doing
+lights_finder = None
+lights_find_next = 0
+lights_fails = 0
+lights_ui = False
+if ROOM_LIGHTS and ROOM_LIGHTS_IP:
+    _h, _, _p = ROOM_LIGHTS_IP.partition(":")
+    lights_addr = (_h, int(_p) if _p else 80)
+
+def lights_find(tick):
+    """Look for the Plasma on the network without holding up the screen."""
+    global lights_finder, lights_find_next, lights_addr
+    if lights_addr or not ROOM_LIGHTS or not net_ok:
+        return
+    try:
+        if lights_finder is None:
+            lights_finder = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                lights_finder.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_BROADCAST", 0x20), 1)
+            except Exception:
+                pass
+            lights_finder.setblocking(False)
+        if time.ticks_diff(tick, lights_find_next) >= 0:
+            lights_find_next = time.ticks_add(tick, 5000)
+            lights_finder.sendto(b"SANTALIGHTS?", ("255.255.255.255", 5005))
+    except Exception:
+        return
+    try:
+        data, addr = lights_finder.recvfrom(64)
+    except Exception:
+        return
+    if data.startswith(b"SANTALIGHTS!"):
+        lights_addr = (addr[0], 80)
+        print("Found the room lights at", addr[0])
+        lights_send("state")
+        try:
+            lights_finder.close()
+        except Exception:
+            pass
+        lights_finder = None
+
+def lights_send(query):
+    """Send one command to the lights (takes a moment). Returns True if they answered."""
+    global lights_state, lights_fails, lights_addr
+    if not lights_addr:
+        return False
+    s = None
+    try:
+        ai = socket.getaddrinfo(lights_addr[0], lights_addr[1])[0][-1]
+        s = socket.socket()
+        s.settimeout(1.5)
+        s.connect(ai)
+        s.send(("GET /%s HTTP/1.0\r\nHost: lights\r\n\r\n" % query).encode())
+        data = b""
+        while len(data) < 4096:
+            chunk = s.recv(512)
+            if not chunk:
+                break
+            data += chunk
+        lights_state = json.loads(data.split(b"\r\n\r\n", 1)[1])
+        lights_fails = 0
+        return True
+    except Exception as e:
+        print("Room lights didn't answer:", e)
+        lights_fails += 1
+        if lights_fails >= 3 and not ROOM_LIGHTS_IP:
+            lights_addr = None        # look for them again (their address may have changed)
+        return False
+    finally:
+        if s is not None:
+            try:
+                s.close()
+            except Exception:
+                pass
+
+def draw_lights_screen():
+    display.set_pen(LIGHTS_BG)
+    display.clear()
+    draw_header("ROOM LIGHTS")
+    st = lights_state or {}
+    if not lights_addr:
+        msg = "Looking for the lights..."
+    elif lights_state is None:
+        msg = "Lights found - tap to change them"
+    else:
+        msg = "Tap to change the lights"
+    ctext(msg, W // 2, u(29), 1, WHITE)
+    mode = st.get("mode")
+    sc = min(fit(label, u(100), 3) for m, label in LIGHT_EFFECTS)
+    for idx, (m, label) in enumerate(LIGHT_EFFECTS):
+        x = u(8) + (idx % 2) * u(116)
+        y = u(40) + (idx // 2) * u(25)
+        draw_button(x, y, u(108), u(21), label, ORANGE if m == mode else BLUE, sc)
+    for i, p in enumerate(SWATCH_PENS):
+        cx, cy = u(22) + i * u(28), u(152)
+        c = LIGHT_SWATCHES[i]
+        if mode == "colour" and (st.get("r"), st.get("g"), st.get("b")) == c:
+            display.set_pen(WHITE)
+            display.circle(cx, cy, u(12))
+        display.set_pen(p)
+        display.circle(cx, cy, u(10))
+    sc = fit("BRIGHTER", u(60), 3)
+    draw_button(u(8), u(171), u(68), u(22), "DIMMER", PURPLE, sc)
+    draw_button(u(86), u(171), u(68), u(22), "OFF", RED if mode == "off" else NAVY, sc)
+    draw_button(u(164), u(171), u(68), u(22), "BRIGHTER", PURPLE, sc)
+    if "bright" in st:
+        ctext("Brightness %d%%" % int(st["bright"] * 100 + 0.5), W // 2, u(199), 1, WHITE)
+    draw_button(u(8), u(214), W - u(16), u(20), "BACK", BLUE)
+
+def lights_tap(tx, ty):
+    """Handle a tap on the lights screen. Returns False when it should close."""
+    if ty > u(208):
+        return False
+    st = lights_state or {}
+    bright = st.get("bright", 0.4)
+    q = None
+    if u(40) <= ty < u(40) + 4 * u(25):
+        idx = (ty - u(40)) // u(25) * 2 + (0 if tx < W // 2 else 1)
+        q = "api?mode=" + LIGHT_EFFECTS[idx][0]
+    elif abs(ty - u(152)) <= u(14):
+        i = max(0, min(7, (tx - u(8)) // u(28)))
+        r, g, b = LIGHT_SWATCHES[i]
+        q = "api?r=%d&g=%d&b=%d" % (r, g, b)
+    elif u(168) <= ty <= u(196):
+        if tx < u(81):
+            q = "api?bright=%.2f" % max(0.05, bright - 0.1)
+        elif tx < u(159):
+            q = "api?mode=off"
+        else:
+            q = "api?bright=%.2f" % min(1.0, bright + 0.1)
+            if st.get("mode") == "off":
+                q += "&mode=twinkle"
+    if q:
+        burst(tx, ty, 8)
+        lights_send(q)
+    return True
+
 # The lights run on their own timer (25 times a second) so they glow smoothly
 # whatever the screen's frame rate is. The main loop just says what it wants.
 led_mode = 0
@@ -1442,6 +1607,7 @@ backlight = None
 booting = True
 prev_h = None
 last_cities = None
+last_bed_lights = None
 last_active = time.ticks_ms()   # last tap (or morning wake-up), for DAY_SLEEP
 was_night = False
 asleep_night = False            # did this sleep include night-time?
@@ -1472,6 +1638,12 @@ while True:
 
     # --- bedtime: screen off overnight, tap to peek ---
     local_hr = ((time.time() / 3600) + UTC_OFFSET_H) % 24
+    lights_find(tick)
+    bed_lights = synced and hour_in(local_hr, NIGHT_START, NIGHT_LIGHT_UNTIL)
+    if (ROOM_LIGHTS_BEDTIME and lights_addr and last_bed_lights is not None
+            and bed_lights != last_bed_lights):
+        lights_send("api?mode=nightlight" if bed_lights else "api?mode=off")
+    last_bed_lights = bed_lights
     recent = (last_touch is not None and
               time.ticks_diff(tick, last_touch) < WAKE_SECONDS * 1000)
     is_day = synced and hour_in(local_hr, DAY_FROM, DAY_TO)
@@ -1534,7 +1706,13 @@ while True:
         note_state = 0
 
     # --- touch: buttons, notes, stars, or a sprinkle of magic ---
-    if tapped and not woke and not calm:
+    if lights_ui and (calm or time.ticks_diff(tick, last_active) > 60000):
+        lights_ui = False                    # close after a minute untouched
+    if tapped and not woke and not calm and lights_ui:
+        lights_ui = lights_tap(tx, ty)
+        if sound_ok:
+            magic_chime()
+    elif tapped and not woke and not calm:
         if note_state:
             # tap closes the note; on Christmas morning it goes on to the certificate
             if note_state == 1 and key == "morning":
@@ -1543,7 +1721,12 @@ while True:
             else:
                 note_state = 0
         elif ty > u(208):
-            if DEMO_BUTTON and tx < W // 2:
+            lights_x = u(159) if DEMO_BUTTON else u(175)
+            if ROOM_LIGHTS and tx >= lights_x:
+                lights_ui = True
+                if lights_addr:
+                    lights_send("state")
+            elif DEMO_BUTTON and tx < (u(80) if ROOM_LIGHTS else W // 2):
                 demo = not demo
                 demo_t0 = tick
             else:
@@ -1628,6 +1811,9 @@ while True:
         else:
             draw_village_screen(h, tick, preview, True)
         draw_snow()
+    elif lights_ui:
+        draw_lights_screen()
+        draw_sparks()
     else:
         if page == 0:
             draw_map_screen(h, tick)

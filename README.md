@@ -40,6 +40,10 @@ someone else's house, and I'd love help making it better (see [Known bugs](#know
   - A faint red "Rudolph's nose" glow shows while Santa passes overhead.
   - In the day, the screen turns off after 30 minutes untouched, and a tap wakes it.
 - **Sounds:** jingles, chimes and a fanfare on the built-in piezo.
+- **Room lights (optional):** add a [Plasma 2350 W](https://shop.pimoroni.com/products/plasma-2350-w)
+  with the LED Star Wire, and a **LIGHTS** button on the Presto lets you choose effects (twinkle,
+  rainbow, Christmas, candy cane, snowfall, cosy fire, magic, night light), pick a colour, or change
+  the brightness. At bedtime the room lights switch to a night light, and they turn off at midnight.
 - **Optional extras**, off by default: a demo mode that plays the whole trip in 90 seconds, a
   catch-the-falling-stars game, and painted JPEG backgrounds (pretty but slow, see below).
 
@@ -58,6 +62,23 @@ You need a Presto with Pimoroni's MicroPython firmware (it ships with it), a USB
 5. Turn on **View → Files**. On your computer side, go into the `presto` folder, select `main.py`,
    `secrets.py` and the `.jpg` files, right-click and choose **Upload to /**.
 6. Press the reset button on the Presto (or unplug and replug). It starts `main.py` by itself.
+
+### Room lights (optional)
+
+1. Connect the LED Star Wire to the Plasma 2350 W's screw terminals (5V, DATA, GND).
+2. Copy `plasma/main.py` and the same `secrets.py` onto the Plasma with Thonny, the same way as for
+   the Presto. Open `plasma/main.py` first if you want to change any of its settings at the top.
+3. Restart the Plasma. Thonny's shell prints its address, for example
+   `Santa's Room Lights at http://192.168.1.50/`. You can open that address on a phone to control
+   the lights too.
+4. On the Presto, tap **LIGHTS**. It looks for the lights on your network by itself. If it says
+   "Looking for the lights..." for more than a minute, put the Plasma's address into
+   `ROOM_LIGHTS_IP` in the Presto's settings.
+
+The button on the Plasma board also steps through the effects, and the lights remember their last
+setting after a power cut. If you don't have the lights, set `ROOM_LIGHTS = False`.
+
+![Room lights screen](screenshots/room-lights.png)
 
 The pictures are optional. Only `certificate.jpg` is used with the default settings; the others are
 only needed if you turn on `USE_PAINTED` or `CALM_PAINTED`.
@@ -80,6 +101,9 @@ comment on every line. Times are hours on a 24-hour clock, so `21.5` is 9:30pm. 
 | `HALF_RES` | `True` | Draw at 240×240 and double it up (much faster) |
 | `USE_PAINTED` | `False` | Painted JPEG scenery (pretty but about 2 fps) |
 | `DEMO_BUTTON`, `STAR_GAME` | `False` | Optional demo mode and star-catching game |
+| `ROOM_LIGHTS` | `True` | LIGHTS button for a Plasma 2350 W |
+| `ROOM_LIGHTS_IP` | `""` | Plasma's address, if it isn't found automatically |
+| `ROOM_LIGHTS_BEDTIME` | `True` | Room lights follow bedtime (night light, then off) |
 
 ## Known bugs and limitations
 
@@ -117,7 +141,15 @@ These are the things I'd most love help with. Tested on one Presto.
    when idle, to free up the processor for the lights, but people took it for a crash. It's off by
    default.
 9. **Debug output:** with `HALF_RES = True`, every tap prints its position to the serial console.
-10. **Santa's route is simplified:** a 19-city loop with his position simulated from the clock.
+10. **The room lights haven't been run on a real Plasma 2350 W yet.** The effects, web server and
+    Presto controls were tested on a computer, talking to each other. Not yet checked on the real
+    board:
+    - the pin names (`plasma2040.DAT` and the button);
+    - the Star Wire's colour order (change `COLOR_ORDER` if red shows as another colour);
+    - whether the automatic search (a UDP broadcast) works on every home network.
+11. **The Presto pauses briefly when you tap a light control,** for up to 1.5 seconds if the lights
+    don't answer, while it sends the command.
+12. **Santa's route is simplified:** a 19-city loop with his position simulated from the clock.
 
 Fixed along the way: `Presto(ambient_light=True)` makes the firmware fight your own LED colours and
 causes flashing, so it's `False` here.
