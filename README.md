@@ -66,6 +66,10 @@ You need a Presto with Pimoroni's MicroPython firmware (it ships with it), a USB
 ### Room lights (optional)
 
 1. Connect the LED Star Wire to the Plasma 2350 W's screw terminals (5V, DATA, GND).
+   The Plasma needs Pimoroni's MicroPython **with Wi-Fi**. If Thonny shows
+   `ImportError: no module named 'socket'`, install the latest `plasma_2350_w` firmware from
+   [pimoroni/plasma releases](https://github.com/pimoroni/plasma/releases/latest): hold the BOOT
+   button while plugging it in, then drag the `.uf2` file onto the drive that appears.
 2. Copy `plasma/main.py` and the same `secrets.py` onto the Plasma (it also works on last year's
    Plasma Stick 2040 W) with Thonny, the same way as for
    the Presto. Open `plasma/main.py` first if you want to change any of its settings at the top.

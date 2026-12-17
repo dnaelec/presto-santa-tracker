@@ -218,7 +218,10 @@ my_ip = None
 
 def wifi_start():
     global wlan
-    if network is None:
+    if network is None or socket is None:
+        print("This firmware has no Wi-Fi support: the lights will run on their own")
+        print("(the board's button still changes the effect). To control them from the")
+        print("Presto, install the Plasma 2350 W firmware with Wi-Fi - see the README.")
         return
     try:
         from secrets import WIFI_SSID, WIFI_PASSWORD
@@ -351,11 +354,19 @@ async def handle(reader, writer):
             pass
 
 # ---------- "where are the lights?" answers for the Presto ----------
-import socket
+try:
+    import socket
+except ImportError:
+    try:
+        import usocket as socket
+    except ImportError:
+        socket = None
 finder = None
 
 def finder_start():
     global finder
+    if socket is None:
+        return
     try:
         finder = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         finder.bind(("0.0.0.0", FIND_PORT))
