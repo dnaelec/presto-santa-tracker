@@ -24,7 +24,8 @@ import plasma
 #                              SETTINGS
 # =====================================================================
 NUM_LEDS = 66              # the 10 m Star Wire has 66 stars
-COLOR_ORDER = "RGB"        # if red shows as another colour, try "GRB" or "BGR"
+COLOR_ORDER = "BGR"        # Star Wire is BGR. If red shows wrong, try "RGB", "GRB",
+                           # "RBG", "GBR" or "BRG" (test with the red dot on the phone page)
 MAX_BRIGHTNESS = 0.6       # cap for safety and USB power (66 stars at full white is ~3 A)
 START_MODE = "twinkle"     # effect when first switched on (until you choose another)
 START_BRIGHTNESS = 0.4     # 0 to 1
@@ -47,8 +48,7 @@ BUTTON_CYCLE = ("twinkle", "rainbow", "spiral", "christmas", "candy", "snow", "f
                 "santa", "nightlight", "off")
 
 # ---------- LED strip ----------
-_order = {"RGB": plasma.COLOR_ORDER_RGB, "GRB": plasma.COLOR_ORDER_GRB,
-          "BGR": plasma.COLOR_ORDER_BGR}.get(COLOR_ORDER, plasma.COLOR_ORDER_RGB)
+_order = getattr(plasma, "COLOR_ORDER_" + COLOR_ORDER, plasma.COLOR_ORDER_BGR)
 _board = None
 for _mod in ("plasma2040", "plasma_stick"):     # Plasma 2350 W, or a Plasma Stick
     try:

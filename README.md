@@ -150,7 +150,7 @@ These are the things I'd most love help with. Tested on one Presto.
     Presto controls were tested on a computer, talking to each other. Not yet checked on the real
     board:
     - the pin names (`plasma2040.DAT` and the button);
-    - the Star Wire's colour order (change `COLOR_ORDER` if red shows as another colour);
+    - the Star Wire's colour order (the Star Wire turned out to be BGR; change `COLOR_ORDER` if red shows wrong);
     - whether the automatic search (a UDP broadcast) works on every home network.
 11. **The Presto pauses briefly when you tap a light control,** for up to 1.5 seconds if the lights
     don't answer, while it sends the command.
