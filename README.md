@@ -119,7 +119,7 @@ comment on every line. Times are hours on a 24-hour clock, so `21.5` is 9:30pm. 
 | `HALF_RES` | `True` | Draw at 240×240 and double it up (much faster) |
 | `USE_PAINTED` | `False` | Painted JPEG scenery (pretty but about 2 fps) |
 | `DEMO_BUTTON`, `STAR_GAME` | `False` | Optional demo mode and star-catching game |
-| `NIGHT_BUTTONS` | `False` | Buttons (WORLD MAP, LIGHTS) still work in the night peek |
+| `NIGHT_BUTTONS` | `True` | Buttons (WORLD MAP, LIGHTS) still work in the night peek |
 | `NIGHT_SOUNDS` | `False` | Chimes still play in the evening and at night |
 | `NIGHT_SCREEN_LEVEL` | `0.15` | Screen brightness for the night peek |
 | `SETTINGS_PAGE`, `SETTINGS_TAPS` | `True`, `10` | On-screen settings page and how many title-bar taps open it |

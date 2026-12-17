@@ -114,7 +114,7 @@ ROOM_LIGHTS_BEDTIME = True # room lights go to night light at NIGHT_START and
                            # switch off at NIGHT_LIGHT_UNTIL
 
 # ---- Night-time overrides ----
-NIGHT_BUTTONS = False      # True = WORLD MAP and LIGHTS buttons work in the night peek
+NIGHT_BUTTONS = True       # WORLD MAP and LIGHTS buttons work in the night peek
 NIGHT_SOUNDS = False       # True = chimes still play in the evening and at night
 NIGHT_SCREEN_LEVEL = 0.15  # screen brightness for the night peek (0 to 1)
 
@@ -1808,7 +1808,7 @@ while True:
         last_active = tick
     idle = (DAY_SLEEP and DAY_SLEEP_MINUTES > 0 and not night and not demo and
             time.ticks_diff(tick, last_active) > DAY_SLEEP_MINUTES * 60000)
-    if (night and not recent and not settings_ui) or idle:
+    if (night and not recent and not settings_ui and not lights_ui) or idle:
         asleep_night = asleep_night or night
         if not asleep:
             asleep = True
