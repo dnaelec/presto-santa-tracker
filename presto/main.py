@@ -113,9 +113,64 @@ ROOM_LIGHTS_IP = ""        # blank = find them automatically, or e.g. "192.168.1
 ROOM_LIGHTS_BEDTIME = True # room lights go to night light at NIGHT_START and
                            # switch off at NIGHT_LIGHT_UNTIL
 
+# ---- Night-time overrides ----
+NIGHT_BUTTONS = False      # True = WORLD MAP and LIGHTS buttons work in the night peek
+NIGHT_SOUNDS = False       # True = chimes still play in the evening and at night
+NIGHT_SCREEN_LEVEL = 0.15  # screen brightness for the night peek (0 to 1)
+
+# ---- On-screen settings page ----
+SETTINGS_PAGE = True       # tap the title bar 10 times quickly to open it
+SETTINGS_TAPS = 10         # how many quick taps on the title bar open it
+# Changes made on the settings page are saved in settings.json on the Presto
+# and win over the values above. RESET on that page goes back to these.
+
 # ---- Sound ----
+SOUND_ON = True            # False = no sounds at all
 PIEZO_DUTY = 32768         # speaker volume, 0 (silent) to 32768 (loudest)
 # =====================================================================
+
+# Settings that can be changed on the Presto's own settings page:
+# (name, label, kind, lowest, highest, step). Times wrap round the clock.
+SETTINGS_ITEMS = (
+    ("NIGHT_START", "Bedtime", "time", 0, 0, 0.25),
+    ("NIGHT_END", "Wake up", "time", 0, 0, 0.25),
+    ("DIM_FROM", "Evening dim", "time", 0, 0, 0.25),
+    ("DAY_SLEEP_MINUTES", "Screen off (mins)", "num", 0, 120, 5),
+    ("SOUND_ON", "Sounds", "bool", 0, 0, 0),
+    ("NIGHT_SOUNDS", "Sounds at night", "bool", 0, 0, 0),
+    ("NIGHT_BUTTONS", "Buttons at night", "bool", 0, 0, 0),
+    ("WAKE_SECONDS", "Night peek (secs)", "num", 10, 120, 10),
+    ("LIGHT_LEVEL", "Rear lights", "pct", 0.1, 1.0, 0.05),
+    ("LIGHTS_WHEN_DARK", "Lights after dark", "bool", 0, 0, 0),
+    ("NIGHT_LIGHT", "Night light", "bool", 0, 0, 0),
+    ("NIGHT_LIGHT_LEVEL", "Night light level", "pct", 0.04, 0.4, 0.02),
+    ("NIGHT_LIGHT_UNTIL", "Night light until", "time", 0, 0, 0.25),
+    ("ROOM_LIGHTS_BEDTIME", "Room lights at bed", "bool", 0, 0, 0),
+    ("VISITORS", "Workshop visitors", "bool", 0, 0, 0),
+    ("STAR_GAME", "Star game", "bool", 0, 0, 0),
+)
+SETTINGS_FILE = "settings.json"
+SETTINGS_DEFAULTS = {k[0]: globals()[k[0]] for k in SETTINGS_ITEMS}
+
+def load_settings():
+    try:
+        with open(SETTINGS_FILE) as f:
+            saved = json.load(f)
+    except Exception:
+        return
+    for name, v in saved.items():
+        if name in SETTINGS_DEFAULTS and type(v) in (int, float, bool):
+            globals()[name] = v
+    print("Loaded settings from", SETTINGS_FILE)
+
+def save_settings():
+    try:
+        with open(SETTINGS_FILE, "w") as f:
+            json.dump({k[0]: globals()[k[0]] for k in SETTINGS_ITEMS}, f)
+    except Exception as e:
+        print("Couldn't save settings:", e)
+
+load_settings()
 
 presto = Presto(full_res=not HALF_RES, ambient_light=False)  # we drive the rear lights ourselves
 display = presto.display
@@ -1245,7 +1300,7 @@ def playing():
 
 def play(notes):
     global song, song_i, song_next
-    if buzzer is None:
+    if buzzer is None or not SOUND_ON:
         return
     if note_timer is not None:
         try:
@@ -1528,6 +1583,97 @@ def lights_tap(tx, ty):
         lights_send(q)
     return True
 
+# ---------- On-screen settings page ----------
+SET_ROW = pen(34, 42, 100)
+SET_OFF = pen(90, 96, 130)
+SET_Y, SET_STEP, SET_H, SET_PER_PAGE = u(38), u(21), u(18), 8
+settings_ui = False
+settings_pg = 0
+set_taps = 0
+set_tap_t0 = 0
+
+def fmt_time(hr):
+    hr = round(hr * 60) / 60 % 24
+    hh, mm = int(hr), int(round((hr - int(hr)) * 60)) % 60
+    return "%d:%02d%s" % (hh % 12 or 12, mm, "am" if hh < 12 else "pm")
+
+def setting_text(kind, v):
+    if kind == "time":
+        return fmt_time(v)
+    if kind == "pct":
+        return "%d%%" % int(v * 100 + 0.5)
+    return "%d" % v
+
+def draw_settings_screen():
+    display.set_pen(LIGHTS_BG)
+    display.clear()
+    draw_header("SETTINGS")
+    pages = (len(SETTINGS_ITEMS) + SET_PER_PAGE - 1) // SET_PER_PAGE
+    ctext("Page %d of %d" % (settings_pg + 1, pages),
+          W // 2, u(28), 1, WHITE)
+    for r in range(SET_PER_PAGE):
+        n = settings_pg * SET_PER_PAGE + r
+        if n >= len(SETTINGS_ITEMS):
+            break
+        name, label, kind, lo, hi, step = SETTINGS_ITEMS[n]
+        y = SET_Y + r * SET_STEP
+        rrect(u(6), y, u(228), SET_H, u(5), SET_ROW)
+        text(label, u(12), y + (SET_H - th(2)) // 2 + 1, 2, WHITE)
+        v = globals()[name]
+        if kind == "bool":
+            draw_button(u(176), y + S, u(56), SET_H - S * 2, "ON" if v else "OFF",
+                        GREEN if v else SET_OFF)
+        else:
+            ctext(setting_text(kind, v), u(150), y + (SET_H - th(2)) // 2 + 1, 2, YELLOW)
+            draw_button(u(176), y + S, u(26), SET_H - S * 2, "-", PURPLE)
+            draw_button(u(206), y + S, u(26), SET_H - S * 2, "+", PURPLE)
+    by = u(214)
+    draw_button(u(8), by, u(50), u(20), "<", BLUE)
+    draw_button(u(66), by, u(50), u(20), "RESET", RED)
+    draw_button(u(124), by, u(50), u(20), "SAVE", GREEN)
+    draw_button(u(182), by, u(50), u(20), ">", BLUE)
+
+def settings_tap(tx, ty):
+    """Handle a tap on the settings page. Returns False when it should close."""
+    global settings_pg
+    pages = (len(SETTINGS_ITEMS) + SET_PER_PAGE - 1) // SET_PER_PAGE
+    if ty > u(208):
+        if tx < u(62):
+            settings_pg = (settings_pg - 1) % pages
+        elif tx < u(120):
+            for k, v in SETTINGS_DEFAULTS.items():
+                globals()[k] = v
+            try:
+                import os
+                os.remove(SETTINGS_FILE)
+            except Exception:
+                pass
+        elif tx < u(178):
+            save_settings()
+            return False
+        else:
+            settings_pg = (settings_pg + 1) % pages
+        return True
+    if SET_Y <= ty < SET_Y + SET_PER_PAGE * SET_STEP:
+        n = settings_pg * SET_PER_PAGE + (ty - SET_Y) // SET_STEP
+        if n >= len(SETTINGS_ITEMS):
+            return True
+        name, label, kind, lo, hi, step = SETTINGS_ITEMS[n]
+        v = globals()[name]
+        if kind == "bool":
+            globals()[name] = not v
+        elif tx >= u(174):
+            d = step if tx >= u(204) else -step
+            if kind == "time":
+                v = round(((v + d) % 24) * 100) / 100
+            else:
+                v = max(lo, min(hi, round((v + d) * 100) / 100))
+                if kind == "num":
+                    v = int(v)
+            globals()[name] = v
+        burst(tx, ty, 6)
+    return True
+
 # The lights run on their own timer (25 times a second) so they glow smoothly
 # whatever the screen's frame rate is. The main loop just says what it wants.
 led_mode = 0
@@ -1660,7 +1806,7 @@ while True:
     was_night = night
     if tapped:
         last_active = tick
-    idle = (DAY_SLEEP and not night and not demo and
+    idle = (DAY_SLEEP and DAY_SLEEP_MINUTES > 0 and not night and not demo and
             time.ticks_diff(tick, last_active) > DAY_SLEEP_MINUTES * 60000)
     if (night and not recent) or idle:
         asleep_night = asleep_night or night
@@ -1696,8 +1842,8 @@ while True:
     # night-light peek: if he taps at night we show a calm picture with no text
     calm = night
     dim = synced and not demo and (hour_in(local_hr, DIM_FROM, NIGHT_START) or night)
-    sound_ok = not (night or dim)
-    want = 0.15 if calm else (0.35 if dim else 1.0)
+    sound_ok = SOUND_ON and (NIGHT_SOUNDS or not (night or dim))
+    want = NIGHT_SCREEN_LEVEL if calm else (0.35 if dim else 1.0)
     if want != backlight:
         set_backlight(want)
         backlight = want
@@ -1712,13 +1858,34 @@ while True:
         note_state = 0
 
     # --- touch: buttons, notes, stars, or a sprinkle of magic ---
-    if lights_ui and (calm or time.ticks_diff(tick, last_active) > 60000):
+    night_ui = calm and NIGHT_BUTTONS        # buttons still work in the night peek
+    if lights_ui and ((calm and not NIGHT_BUTTONS) or
+                      time.ticks_diff(tick, last_active) > 60000):
         lights_ui = False                    # close after a minute untouched
-    if tapped and not woke and not calm and lights_ui:
+    if settings_ui and (calm or time.ticks_diff(tick, last_active) > 90000):
+        settings_ui = False                  # close (and keep the changes) when left
+        save_settings()
+    # ten quick taps on the title bar open the settings page
+    if (tapped and not woke and not calm and not settings_ui and SETTINGS_PAGE
+            and ty < u(26)):
+        if time.ticks_diff(tick, set_tap_t0) > 6000:
+            set_taps = 0
+            set_tap_t0 = tick
+        set_taps += 1
+        if set_taps >= SETTINGS_TAPS:
+            set_taps = 0
+            settings_ui = True
+            settings_pg = 0
+            lights_ui = False
+            note_state = 0
+            tapped = False
+    if tapped and not woke and settings_ui:
+        settings_ui = settings_tap(tx, ty)
+    elif tapped and not woke and (not calm or night_ui) and lights_ui:
         lights_ui = lights_tap(tx, ty)
         if sound_ok:
             magic_chime()
-    elif tapped and not woke and not calm:
+    elif tapped and not woke and (not calm or (night_ui and ty > u(208))):
         if note_state:
             # tap closes the note; on Christmas morning it goes on to the certificate
             if note_state == 1 and key == "morning":
@@ -1811,15 +1978,20 @@ while True:
     # --- draw ---
     if not redraw:
         pass
+    elif settings_ui:
+        draw_settings_screen()
+        draw_sparks()
+    elif lights_ui:
+        draw_lights_screen()
+        draw_sparks()
     elif calm:
-        if START_H <= h <= END_H + 0.5:
+        if (page == 0) if night_ui else (START_H <= h <= END_H + 0.5):
             draw_map_screen(h, tick, True)
         else:
             draw_village_screen(h, tick, preview, True)
         draw_snow()
-    elif lights_ui:
-        draw_lights_screen()
-        draw_sparks()
+        if night_ui:
+            draw_buttons(demo, page)
     else:
         if page == 0:
             draw_map_screen(h, tick)

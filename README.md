@@ -90,6 +90,19 @@ only needed if you turn on `USE_PAINTED` or `CALM_PAINTED`.
 
 ## Settings
 
+### On the Presto itself
+
+Tap the title bar at the top of the screen (the candy-cane strip) **10 times quickly** to open a
+settings page. There you can change bedtime, wake-up and dimming times, the screen-off timer,
+sounds, the night light, the rear lights, the night-time overrides and more, with no computer
+needed. **SAVE** keeps your changes (in `settings.json` on the Presto), and **RESET** goes back to the
+values in `main.py`. Changes made on this page win over `main.py`, so if an edit to `main.py`
+doesn't seem to take effect, open the page and tap RESET.
+
+![Settings page](screenshots/settings.png)
+
+### In main.py
+
 Everything you might want to change is in one **SETTINGS** block at the top of `main.py`, with a
 comment on every line. Times are hours on a 24-hour clock, so `21.5` is 9:30pm. The main ones:
 
@@ -106,6 +119,11 @@ comment on every line. Times are hours on a 24-hour clock, so `21.5` is 9:30pm. 
 | `HALF_RES` | `True` | Draw at 240×240 and double it up (much faster) |
 | `USE_PAINTED` | `False` | Painted JPEG scenery (pretty but about 2 fps) |
 | `DEMO_BUTTON`, `STAR_GAME` | `False` | Optional demo mode and star-catching game |
+| `NIGHT_BUTTONS` | `False` | Buttons (WORLD MAP, LIGHTS) still work in the night peek |
+| `NIGHT_SOUNDS` | `False` | Chimes still play in the evening and at night |
+| `NIGHT_SCREEN_LEVEL` | `0.15` | Screen brightness for the night peek |
+| `SETTINGS_PAGE`, `SETTINGS_TAPS` | `True`, `10` | On-screen settings page and how many title-bar taps open it |
+| `SOUND_ON` | `True` | Turn all sounds off |
 | `ROOM_LIGHTS` | `True` | LIGHTS button for a Plasma 2350 W |
 | `ROOM_LIGHTS_IP` | `""` | Plasma's address, if it isn't found automatically |
 | `ROOM_LIGHTS_BEDTIME` | `True` | Room lights follow bedtime (night light, then off) |
