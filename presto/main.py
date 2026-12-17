@@ -1808,7 +1808,7 @@ while True:
         last_active = tick
     idle = (DAY_SLEEP and DAY_SLEEP_MINUTES > 0 and not night and not demo and
             time.ticks_diff(tick, last_active) > DAY_SLEEP_MINUTES * 60000)
-    if (night and not recent) or idle:
+    if (night and not recent and not settings_ui) or idle:
         asleep_night = asleep_night or night
         if not asleep:
             asleep = True
@@ -1843,7 +1843,7 @@ while True:
     calm = night
     dim = synced and not demo and (hour_in(local_hr, DIM_FROM, NIGHT_START) or night)
     sound_ok = SOUND_ON and (NIGHT_SOUNDS or not (night or dim))
-    want = NIGHT_SCREEN_LEVEL if calm else (0.35 if dim else 1.0)
+    want = 0.5 if settings_ui else (NIGHT_SCREEN_LEVEL if calm else (0.35 if dim else 1.0))
     if want != backlight:
         set_backlight(want)
         backlight = want
@@ -1862,11 +1862,11 @@ while True:
     if lights_ui and ((calm and not NIGHT_BUTTONS) or
                       time.ticks_diff(tick, last_active) > 60000):
         lights_ui = False                    # close after a minute untouched
-    if settings_ui and (calm or time.ticks_diff(tick, last_active) > 90000):
+    if settings_ui and time.ticks_diff(tick, last_active) > 90000:
         settings_ui = False                  # close (and keep the changes) when left
         save_settings()
     # ten quick taps on the title bar open the settings page
-    if (tapped and not woke and not calm and not settings_ui and SETTINGS_PAGE
+    if (tapped and not woke and not settings_ui and SETTINGS_PAGE
             and ty < u(26)):
         if time.ticks_diff(tick, set_tap_t0) > 6000:
             set_taps = 0
