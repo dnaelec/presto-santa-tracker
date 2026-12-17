@@ -35,20 +35,28 @@ HTTP_PORT = 80
 FIND_PORT = 5005           # the Presto finds the lights on this UDP port
 # =====================================================================
 
-MODES = ("off", "colour", "twinkle", "rainbow", "christmas", "candy",
+# Rainbow spiral settings (from last year's tree effect)
+SPIRAL_SPEED = 2.0         # how fast the spiral moves along the wire
+SPIRAL_TIGHTNESS = 0.5     # how many bright bands there are
+SPIRAL_STRETCH = 50.0      # higher = rainbow colours more spread out
+SPIRAL_DIM = 0.2           # brightness of the dips between bands (keep above 0)
+
+MODES = ("off", "colour", "twinkle", "rainbow", "spiral", "christmas", "candy",
          "snow", "fire", "santa", "nightlight")
-BUTTON_CYCLE = ("twinkle", "rainbow", "christmas", "candy", "snow", "fire",
+BUTTON_CYCLE = ("twinkle", "rainbow", "spiral", "christmas", "candy", "snow", "fire",
                 "santa", "nightlight", "off")
 
 # ---------- LED strip ----------
 _order = {"RGB": plasma.COLOR_ORDER_RGB, "GRB": plasma.COLOR_ORDER_GRB,
           "BGR": plasma.COLOR_ORDER_BGR}.get(COLOR_ORDER, plasma.COLOR_ORDER_RGB)
-try:
-    from plasma import plasma2040 as _board
-    _DAT = _board.DAT
-except ImportError:
-    _board = None
-    _DAT = 15
+_board = None
+for _mod in ("plasma2040", "plasma_stick"):     # Plasma 2350 W, or a Plasma Stick
+    try:
+        _board = getattr(__import__("plasma", None, None, [_mod]), _mod)
+        break
+    except (ImportError, AttributeError):
+        pass
+_DAT = getattr(_board, "DAT", 15)
 strip = plasma.WS2812(NUM_LEDS, 0, 0, _DAT, color_order=_order)
 strip.start()
 
@@ -119,6 +127,10 @@ def effect(mode, i, t):
         return 255 * v, 190 * v, 110 * v
     if mode == "rainbow":                     # a slow rainbow drifting along the wire
         return hsv(t * 0.03 + i / NUM_LEDS, 1.0, 1.0)
+    if mode == "spiral":                      # rainbow with bright bands spiralling along
+        hue = i / SPIRAL_STRETCH + t * 0.1
+        wave = math.sin(i * SPIRAL_TIGHTNESS - t * SPIRAL_SPEED)
+        return hsv(hue, 1.0, SPIRAL_DIM + (1 - SPIRAL_DIM) * (wave + 1) / 2)
     if mode == "christmas":                   # red, green and gold, gently swapping
         k = (i + int(t / 4)) % 3
         v = 0.55 + 0.45 * (0.5 + 0.5 * math.sin(t * 1.3 + PHASE[i]))
@@ -286,7 +298,7 @@ h1{font-size:22px}button{font-size:17px;margin:5px;padding:14px 10px;width:44%;b
 background:#3478f6;color:#fff}.sw{width:46px;height:46px;border-radius:50%;padding:0}
 input{width:80%}</style></head><body><h1>&#11088; Santa's Room Lights</h1><div id=b></div>
 <p><input type=range min=0 max=100 id=br></p><div id=c></div><p id=s></p><script>
-const M=[["twinkle","Twinkle"],["rainbow","Rainbow"],["christmas","Christmas"],["candy","Candy cane"],
+const M=[["twinkle","Twinkle"],["rainbow","Rainbow"],["spiral","Rainbow spiral"],["christmas","Christmas"],["candy","Candy cane"],
 ["snow","Snowfall"],["fire","Cosy fire"],["santa","Magic"],["nightlight","Night light"],["off","Off"]];
 const C=["e8343c","ff8c1e","ffc832","34be62","3c96ff","8c50dc","ff78b4","ffbe78"];
 function go(q){fetch("/api?"+q).then(r=>r.json()).then(show)}

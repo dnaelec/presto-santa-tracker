@@ -42,7 +42,7 @@ someone else's house, and I'd love help making it better (see [Known bugs](#know
 - **Sounds:** jingles, chimes and a fanfare on the built-in piezo.
 - **Room lights (optional):** add a [Plasma 2350 W](https://shop.pimoroni.com/products/plasma-2350-w)
   with the LED Star Wire, and a **LIGHTS** button on the Presto lets you choose effects (twinkle,
-  rainbow, Christmas, candy cane, snowfall, cosy fire, magic, night light), pick a colour, or change
+  rainbow, rainbow spiral, Christmas, candy cane, snowfall, cosy fire, magic, night light), pick a colour, or change
   the brightness. At bedtime the room lights switch to a night light, and they turn off at midnight.
 - **Optional extras**, off by default: a demo mode that plays the whole trip in 90 seconds, a
   catch-the-falling-stars game, and painted JPEG backgrounds (pretty but slow, see below).
@@ -66,7 +66,8 @@ You need a Presto with Pimoroni's MicroPython firmware (it ships with it), a USB
 ### Room lights (optional)
 
 1. Connect the LED Star Wire to the Plasma 2350 W's screw terminals (5V, DATA, GND).
-2. Copy `plasma/main.py` and the same `secrets.py` onto the Plasma with Thonny, the same way as for
+2. Copy `plasma/main.py` and the same `secrets.py` onto the Plasma (it also works on last year's
+   Plasma Stick 2040 W) with Thonny, the same way as for
    the Presto. Open `plasma/main.py` first if you want to change any of its settings at the top.
 3. Restart the Plasma. Thonny's shell prints its address, for example
    `Santa's Room Lights at http://192.168.1.50/`. You can open that address on a phone to control

@@ -1377,12 +1377,14 @@ def set_leds(level, tick, mode, flash=False):
 
 # ---------- Room lights: talks to the Plasma 2350 W over Wi-Fi ----------
 LIGHT_EFFECTS = (("twinkle", "TWINKLE"), ("rainbow", "RAINBOW"),
+                 ("spiral", "SPIRAL"),
                  ("christmas", "CHRISTMAS"), ("candy", "CANDY CANE"),
                  ("snow", "SNOWFALL"), ("fire", "COSY FIRE"),
                  ("santa", "MAGIC"), ("nightlight", "NIGHT LIGHT"))
 LIGHT_SWATCHES = ((232, 52, 60), (255, 140, 30), (255, 200, 50), (52, 190, 98),
                   (60, 150, 255), (140, 80, 220), (255, 120, 180), (255, 190, 120))
 SWATCH_PENS = [pen(*c) for c in LIGHT_SWATCHES]
+EFF_Y, EFF_STEP, EFF_H = u(38), u(21), u(18)   # effect buttons: top, row spacing, height
 LIGHTS_BG = pen(22, 28, 74)
 lights_addr = None        # (address, port) of the Plasma once we know it
 lights_state = None       # what the Plasma last told us it's doing
@@ -1474,10 +1476,12 @@ def draw_lights_screen():
     ctext(msg, W // 2, u(29), 1, WHITE)
     mode = st.get("mode")
     sc = min(fit(label, u(100), 3) for m, label in LIGHT_EFFECTS)
+    n = len(LIGHT_EFFECTS)
     for idx, (m, label) in enumerate(LIGHT_EFFECTS):
         x = u(8) + (idx % 2) * u(116)
-        y = u(40) + (idx // 2) * u(25)
-        draw_button(x, y, u(108), u(21), label, ORANGE if m == mode else BLUE, sc)
+        y = EFF_Y + (idx // 2) * EFF_STEP
+        w = u(108) if not (idx == n - 1 and n % 2) else W - u(16)   # odd one out: full width
+        draw_button(x, y, w, EFF_H, label, ORANGE if m == mode else BLUE, sc)
     for i, p in enumerate(SWATCH_PENS):
         cx, cy = u(22) + i * u(28), u(152)
         c = LIGHT_SWATCHES[i]
@@ -1501,8 +1505,10 @@ def lights_tap(tx, ty):
     st = lights_state or {}
     bright = st.get("bright", 0.4)
     q = None
-    if u(40) <= ty < u(40) + 4 * u(25):
-        idx = (ty - u(40)) // u(25) * 2 + (0 if tx < W // 2 else 1)
+    rows = (len(LIGHT_EFFECTS) + 1) // 2
+    if EFF_Y <= ty < EFF_Y + rows * EFF_STEP:
+        idx = min(len(LIGHT_EFFECTS) - 1,
+                  (ty - EFF_Y) // EFF_STEP * 2 + (0 if tx < W // 2 else 1))
         q = "api?mode=" + LIGHT_EFFECTS[idx][0]
     elif abs(ty - u(152)) <= u(14):
         i = max(0, min(7, (tx - u(8)) // u(28)))
